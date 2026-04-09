@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhishVision-RT — Real-Time Visual Phishing Detection | Hornetsecurity</title>
+    <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #ef4444;
+            --primary-glow: rgba(239,68,68,0.3);
+            --secondary: #06b6d4;
+            --accent: #22c55e;
+            --warning: #f59e0b;
+            --purple: #a855f7;
+            --bg-dark: #07060b;
+            --bg-card: #110f1a;
+            --bg-elevated: #1a1728;
+            --text-primary: #f0eef5;
+            --text-secondary: #908da3;
+            --text-muted: #5e5b72;
+            --border: #252237;
+            --gradient: linear-gradient(135deg, #ef4444 0%, #f59e0b 40%, #06b6d4 100%);
+        }
+        *{margin:0;padding:0;box-sizing:border-box}
+        body{font-family:'Sora',sans-serif;background:var(--bg-dark);color:var(--text-primary);min-height:100vh;
+            background-image:radial-gradient(ellipse at 10% 90%,rgba(239,68,68,0.06) 0%,transparent 50%),radial-gradient(ellipse at 90% 10%,rgba(6,182,212,0.05) 0%,transparent 50%)}
+        .header{background:linear-gradient(180deg,rgba(239,68,68,0.04) 0%,transparent 100%);border-bottom:1px solid var(--border);padding:0.7rem 2rem;position:sticky;top:0;z-index:100;backdrop-filter:blur(20px)}
+        .header-content{max-width:1800px;margin:0 auto;display:flex;justify-content:space-between;align-items:center}
+        .logo{display:flex;align-items:center;gap:0.75rem}
+        .logo-icon{width:44px;height:44px;background:var(--gradient);border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:1.3rem;position:relative}
+        .logo-icon::after{content:'';position:absolute;inset:-2px;background:var(--gradient);border-radius:13px;z-index:-1;opacity:0.4;filter:blur(8px)}
+        .logo-text{font-size:1.4rem;font-weight:800;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+        .logo-sub{font-size:0.58rem;color:var(--text-secondary);text-transform:uppercase;letter-spacing:3px;font-weight:500}
+        .badges{display:flex;gap:0.4rem;flex-wrap:wrap}
+        .badge{background:var(--bg-card);border:1px solid var(--border);padding:0.3rem 0.65rem;border-radius:6px;font-size:0.62rem;color:var(--text-secondary);font-family:'Fira Code',monospace}
+        .badge.live{background:rgba(239,68,68,0.12);border-color:var(--primary);color:var(--primary)}
+        .badge.live::before{content:'';display:inline-block;width:6px;height:6px;background:var(--primary);border-radius:50%;margin-right:5px;animation:pulse 1.5s infinite}
+        @keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+        .main{max-width:1800px;margin:0 auto;padding:1.25rem 2rem}
+        .hero{text-align:center;margin-bottom:1.25rem}
+        .hero h1{font-size:2.2rem;font-weight:800;background:var(--gradient);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:0.3rem}
+        .hero p{color:var(--text-secondary);font-size:0.95rem}
+
+        .workspace{display:grid;grid-template-columns:1fr 400px;gap:1.25rem}
+        @media(max-width:1300px){.workspace{grid-template-columns:1fr}}
+        .card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;overflow:hidden}
+        .card-header{padding:0.9rem 1.2rem;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,rgba(26,23,40,0.6) 0%,transparent 100%)}
+        .card-title{font-size:0.85rem;font-weight:700;display:flex;align-items:center;gap:0.5rem}
+        .card-body{padding:1.2rem}
+
+        /* Scan Queue */
+        .scan-queue{display:flex;flex-direction:column;gap:0.5rem;margin-bottom:1rem}
+        .scan-item{background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:0.8rem 1rem;cursor:pointer;transition:all .3s;position:relative;display:flex;gap:0.8rem;align-items:center}
+        .scan-item:hover{border-color:var(--primary);transform:translateY(-1px)}
+        .scan-item.selected{border-color:var(--primary);background:rgba(239,68,68,0.06)}
+        .scan-item.scanning{border-color:var(--warning)}
+        .scan-item.scanning::after{content:'';position:absolute;top:0;left:0;height:2px;background:var(--gradient);animation:scanAnim 1.2s linear infinite}
+        @keyframes scanAnim{0%{width:0;left:0}50%{width:100%;left:0}100%{width:0;left:100%}}
+
+        .scan-preview{width:80px;height:50px;background:var(--bg-dark);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:1.5rem;flex-shrink:0;position:relative;overflow:hidden}
+        .scan-preview-overlay{position:absolute;inset:0;display:none;border:2px solid var(--primary);border-radius:6px;animation:boxFlash 0.5s}
+        .scan-item.scanned .scan-preview-overlay{display:block}
+        .scan-item.scanned.safe .scan-preview-overlay{border-color:var(--accent)}
+        @keyframes boxFlash{0%{opacity:0}100%{opacity:1}}
+
+        .scan-info{flex:1}
+        .scan-url{font-size:0.72rem;font-weight:600;margin-bottom:0.1rem;word-break:break-all}
+        .scan-source{font-size:0.62rem;color:var(--text-muted);font-family:'Fira Code',monospace}
+
+        .scan-verdict{position:absolute;top:0.5rem;right:0.7rem;font-size:0.63rem;font-weight:700;font-family:'Fira Code',monospace;padding:0.2rem 0.55rem;border-radius:5px;display:none;animation:fadeIn .4s}
+        .scan-item.scanned .scan-verdict{display:block}
+        .scan-verdict.phish{background:rgba(239,68,68,0.2);color:var(--primary);border:1px solid rgba(239,68,68,0.4)}
+        .scan-verdict.safe{background:rgba(34,197,94,0.15);color:var(--accent);border:1px solid rgba(34,197,94,0.3)}
+        @keyframes fadeIn{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+
+        .controls{display:flex;gap:0.5rem;margin-bottom:1rem}
+        .btn{flex:1;padding:0.7rem;background:var(--bg-elevated);border:1px solid var(--border);border-radius:9px;color:var(--text-primary);font-family:'Sora',sans-serif;font-size:0.78rem;font-weight:600;cursor:pointer;transition:all .3s;display:flex;align-items:center;justify-content:center;gap:0.45rem}
+        .btn:hover{border-color:var(--primary);background:rgba(239,68,68,0.1)}
+
+        /* Analysis Detail */
+        .detail-panel{background:var(--bg-elevated);border-radius:12px;padding:1rem}
+        .detail-title{font-size:0.82rem;font-weight:700;margin-bottom:0.8rem;display:flex;align-items:center;gap:0.4rem}
+
+        .detection-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-bottom:0.8rem}
+        .det-card{background:var(--bg-dark);border-radius:8px;padding:0.65rem;text-align:center}
+        .det-val{font-size:1rem;font-weight:700;font-family:'Fira Code',monospace}
+        .det-label{font-size:0.55rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px}
+
+        .findings{display:flex;flex-direction:column;gap:0.4rem}
+        .finding{background:var(--bg-dark);border-radius:8px;padding:0.65rem 0.8rem;display:flex;align-items:center;gap:0.6rem;border-left:3px solid var(--border)}
+        .finding.danger{border-left-color:var(--primary)}
+        .finding.warn{border-left-color:var(--warning)}
+        .finding.ok{border-left-color:var(--accent)}
+        .finding-icon{font-size:0.9rem}
+        .finding-text{font-size:0.7rem;color:var(--text-secondary);flex:1}
+        .finding-status{font-size:0.65rem;font-weight:600;font-family:'Fira Code',monospace}
+
+        /* Sidebar */
+        .sidebar{display:flex;flex-direction:column;gap:1rem}
+
+        /* CV Pipeline */
+        .pipeline{display:flex;flex-direction:column;gap:0.35rem}
+        .pipe-step{background:var(--bg-elevated);border-radius:9px;padding:0.7rem 0.9rem;display:flex;align-items:center;gap:0.6rem;border-left:3px solid var(--border);transition:all .4s}
+        .pipe-step.active{border-left-color:var(--warning);background:rgba(245,158,11,0.06)}
+        .pipe-step.done{border-left-color:var(--accent)}
+        .pipe-icon{width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:0.85rem;background:var(--bg-dark)}
+        .pipe-name{font-size:0.72rem;font-weight:600}
+        .pipe-status{font-size:0.6rem;color:var(--text-muted);font-family:'Fira Code',monospace}
+        .pipe-time{margin-left:auto;font-size:0.62rem;font-family:'Fira Code',monospace;color:var(--text-muted)}
+
+        /* Stats */
+        .stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:0.5rem}
+        .stat-card{background:var(--bg-elevated);border-radius:10px;padding:0.75rem;text-align:center}
+        .stat-val{font-size:1.3rem;font-weight:700;font-family:'Fira Code',monospace}
+        .stat-label{font-size:0.58rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.5px}
+
+        /* Brands DB */
+        .brands-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:0.4rem}
+        .brand-chip{background:var(--bg-elevated);border-radius:8px;padding:0.5rem;text-align:center;font-size:0.65rem;font-weight:600;transition:all .3s}
+        .brand-chip.matched{background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:var(--primary)}
+
+        /* Log */
+        .scan-log{max-height:220px;overflow-y:auto}
+        .log-entry{display:flex;gap:0.5rem;padding:0.6rem 0.7rem;background:var(--bg-elevated);border-radius:8px;margin-bottom:0.35rem;animation:slideIn .3s;border-left:3px solid var(--border)}
+        .log-entry.phish{border-left-color:var(--primary)}
+        .log-entry.safe{border-left-color:var(--accent)}
+        @keyframes slideIn{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:translateX(0)}}
+
+        .toast{position:fixed;bottom:1.5rem;right:1.5rem;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:0.8rem 1.1rem;display:flex;align-items:center;gap:0.6rem;box-shadow:0 12px 40px rgba(0,0,0,.5);transform:translateY(100px);opacity:0;transition:all .4s cubic-bezier(.4,0,.2,1);z-index:1000}
+        .toast.show{transform:translateY(0);opacity:1}
+        ::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--bg-dark)}::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <div class="logo-icon">👁️</div>
+                <div><div class="logo-text">PhishVision-RT</div><div class="logo-sub">Hornetsecurity PAIR Team</div></div>
+            </div>
+            <div class="badges">
+                <span class="badge live">Scanning</span>
+                <span class="badge">Computer Vision</span>
+                <span class="badge">Logo Detection</span>
+                <span class="badge">QR Decode</span>
+                <span class="badge">gRPC Service</span>
+            </div>
+        </div>
+    </header>
+
+    <main class="main">
+        <div class="hero">
+            <h1>👁️ Real-Time Visual Phishing Detection</h1>
+            <p>CV-powered brand impersonation detection — logo matching, QR code analysis & screenshot-based phishing page identification</p>
+        </div>
+
+        <div class="workspace">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">🔍 Scan Queue — URLs & Attachments</h3>
+                    <span style="font-size:0.65rem;color:var(--text-muted);font-family:'Fira Code'" id="queueStat">6 items</span>
+                </div>
+                <div class="card-body">
+                    <div class="scan-queue" id="scanQueue"></div>
+                    <div class="controls">
+                        <button class="btn" onclick="scanSelected()">🔍 Scan Selected</button>
+                        <button class="btn" onclick="scanAll()">⚡ Scan All</button>
+                        <button class="btn" onclick="resetScans()">🔄 Reset</button>
+                    </div>
+
+                    <div class="detail-panel" id="detailPanel">
+                        <div class="detail-title" id="detailTitle">📋 Select an item to see analysis</div>
+                        <div class="detection-grid" id="detGrid">
+                            <div class="det-card"><div class="det-val" style="color:var(--text-muted)" id="dSimilarity">—</div><div class="det-label">Visual Similarity</div></div>
+                            <div class="det-card"><div class="det-val" style="color:var(--text-muted)" id="dLogos">—</div><div class="det-label">Logos Detected</div></div>
+                            <div class="det-card"><div class="det-val" style="color:var(--text-muted)" id="dQR">—</div><div class="det-label">QR Codes</div></div>
+                        </div>
+                        <div class="findings" id="findings">
+                            <div style="color:var(--text-muted);font-size:0.75rem;text-align:center;padding:1rem">Scan an item to see findings</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">⚙️ CV Pipeline</h3></div>
+                    <div class="card-body">
+                        <div class="pipeline" id="pipeline">
+                            <div class="pipe-step" data-s="0"><div class="pipe-icon">📸</div><div><div class="pipe-name">Screenshot Capture</div><div class="pipe-status">Waiting...</div></div><div class="pipe-time">—</div></div>
+                            <div class="pipe-step" data-s="1"><div class="pipe-icon">🖼️</div><div><div class="pipe-name">Image Preprocessing</div><div class="pipe-status">Waiting...</div></div><div class="pipe-time">—</div></div>
+                            <div class="pipe-step" data-s="2"><div class="pipe-icon">🎯</div><div><div class="pipe-name">Logo Detection (YOLOv8)</div><div class="pipe-status">Waiting...</div></div><div class="pipe-time">—</div></div>
+                            <div class="pipe-step" data-s="3"><div class="pipe-icon">🔲</div><div><div class="pipe-name">QR Code Decode</div><div class="pipe-status">Waiting...</div></div><div class="pipe-time">—</div></div>
+                            <div class="pipe-step" data-s="4"><div class="pipe-icon">🧠</div><div><div class="pipe-name">Brand Similarity (CLIP)</div><div class="pipe-status">Waiting...</div></div><div class="pipe-time">—</div></div>
+                            <div class="pipe-step" data-s="5"><div class="pipe-icon">🛡️</div><div><div class="pipe-name">Verdict Engine</div><div class="pipe-status">Waiting...</div></div><div class="pipe-time">—</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">📊 Session Stats</h3></div>
+                    <div class="card-body">
+                        <div class="stats-grid">
+                            <div class="stat-card"><div class="stat-val" id="sTotalScans" style="color:var(--secondary)">0</div><div class="stat-label">Scanned</div></div>
+                            <div class="stat-card"><div class="stat-val" id="sPhishing" style="color:var(--primary)">0</div><div class="stat-label">Phishing</div></div>
+                            <div class="stat-card"><div class="stat-val" id="sAvgTime" style="color:var(--purple)">—</div><div class="stat-label">Avg Latency</div></div>
+                            <div class="stat-card"><div class="stat-val" id="sLogos" style="color:var(--warning)">0</div><div class="stat-label">Logos Found</div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">🏷️ Brand Database</h3></div>
+                    <div class="card-body">
+                        <div class="brands-grid" id="brandsGrid"></div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header"><h3 class="card-title">📋 Scan Log</h3><span style="font-size:0.62rem;color:var(--text-muted)" id="logCount">0 scans</span></div>
+                    <div class="card-body">
+                        <div class="scan-log" id="scanLog">
+                            <div style="color:var(--text-muted);font-size:0.78rem;text-align:center;padding:1.5rem">Scan items to see log</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <div class="toast" id="toast"><span id="toastIcon">✅</span><div><div style="font-size:0.8rem;font-weight:600" id="toastTitle"></div><div style="font-size:0.65rem;color:var(--text-muted)" id="toastMsg"></div></div></div>
+
+    <script>
+    const brands = ['Microsoft','Google','PayPal','Apple','Amazon','DHL','Netflix','LinkedIn','Facebook','Dropbox','Adobe','Stripe'];
+    const matchedBrands = new Set();
+
+    const items = [
+        { id:0, icon:'🏦', url:'login-paypa1-secure.com/verify', source:'Email attachment • .html', isPhish:true, brand:'PayPal',
+          similarity:96.7, logos:1, qr:0, findings:[
+            {icon:'🚫',text:'Domain typosquat: "paypa1" → "paypal" (homoglyph l→1)',status:'CRITICAL',cls:'danger'},
+            {icon:'🎯',text:'PayPal logo detected via YOLOv8 (conf: 0.94)',status:'MATCH',cls:'danger'},
+            {icon:'🔗',text:'Form action posts to external IP: 185.234.72.11',status:'EXFIL',cls:'danger'},
+            {icon:'📜',text:'SSL certificate: self-signed, issued 2h ago',status:'INVALID',cls:'warn'}
+          ], times:[22,15,34,8,45,12] },
+        { id:1, icon:'📧', url:'m1crosoft-365-login.net/auth', source:'Teams message link', isPhish:true, brand:'Microsoft',
+          similarity:97.3, logos:2, qr:0, findings:[
+            {icon:'🚫',text:'Brand impersonation: "m1crosoft" homoglyph attack',status:'CRITICAL',cls:'danger'},
+            {icon:'🎯',text:'Microsoft logo + Office 365 logo detected',status:'2 LOGOS',cls:'danger'},
+            {icon:'🖼️',text:'Login page visual similarity: 97.3% match to genuine Microsoft',status:'CLONE',cls:'danger'},
+            {icon:'⏰',text:'Domain registered 6 hours ago via anonymous registrar',status:'NEW',cls:'warn'}
+          ], times:[20,12,28,5,52,10] },
+        { id:2, icon:'📱', url:'scan-qr-prize.com/winner', source:'Email embedded QR code', isPhish:true, brand:'Amazon',
+          similarity:82.4, logos:1, qr:1, findings:[
+            {icon:'🔲',text:'QR code decoded → redirects to credential harvester',status:'MALICIOUS',cls:'danger'},
+            {icon:'🎯',text:'Amazon logo detected in surrounding page content',status:'MATCH',cls:'danger'},
+            {icon:'🔗',text:'QR destination differs from displayed URL',status:'MISMATCH',cls:'warn'},
+            {icon:'📊',text:'Page contains fake "prize claim" form requesting credit card',status:'SCAM',cls:'danger'}
+          ], times:[18,14,30,22,38,14] },
+        { id:3, icon:'✅', url:'portal.office.com/mail', source:'Email link', isPhish:false, brand:'Microsoft',
+          similarity:12.1, logos:1, qr:0, findings:[
+            {icon:'✅',text:'Domain verified: portal.office.com is Microsoft-owned',status:'VERIFIED',cls:'ok'},
+            {icon:'✅',text:'SSL certificate valid, issued by DigiCert',status:'VALID',cls:'ok'},
+            {icon:'✅',text:'Logo matches known Microsoft brand assets',status:'GENUINE',cls:'ok'},
+            {icon:'✅',text:'No credential harvesting forms detected',status:'SAFE',cls:'ok'}
+          ], times:[20,10,25,6,18,8] },
+        { id:4, icon:'🎣', url:'dhl-track1ng-update.com/pkg', source:'SMS link (Teams forward)', isPhish:true, brand:'DHL',
+          similarity:89.5, logos:1, qr:0, findings:[
+            {icon:'🚫',text:'Typosquat: "track1ng" → "tracking" (1→i substitution)',status:'CRITICAL',cls:'danger'},
+            {icon:'🎯',text:'DHL logo detected (conf: 0.91) — yellow/red brand colors match',status:'MATCH',cls:'danger'},
+            {icon:'📋',text:'Fake tracking form requests personal details + payment',status:'HARVEST',cls:'danger'},
+            {icon:'🌐',text:'Hosted on bulletproof hosting provider (AS 49453)',status:'SUSPECT',cls:'warn'}
+          ], times:[19,13,32,7,41,11] },
+        { id:5, icon:'✅', url:'drive.google.com/file/d/1a2b3c', source:'Email attachment link', isPhish:false, brand:'Google',
+          similarity:8.3, logos:1, qr:0, findings:[
+            {icon:'✅',text:'Domain verified: drive.google.com is Google-owned',status:'VERIFIED',cls:'ok'},
+            {icon:'✅',text:'Google Drive sharing page matches known template',status:'GENUINE',cls:'ok'},
+            {icon:'✅',text:'SSL cert valid, HSTS enabled, no redirects',status:'SECURE',cls:'ok'},
+            {icon:'ℹ️',text:'File is shared PDF — content scan recommended',status:'INFO',cls:'ok'}
+          ], times:[18,9,22,5,15,7] }
+    ];
+
+    let selectedId = null, totalScans = 0, phishCount = 0, latencies = [], totalLogos = 0, logEntries = [];
+
+    function init() {
+        document.getElementById('scanQueue').innerHTML = items.map(it => `
+            <div class="scan-item" id="item-${it.id}" onclick="selectItem(${it.id})">
+                <div class="scan-preview">${it.icon}<div class="scan-preview-overlay"></div></div>
+                <div class="scan-info">
+                    <div class="scan-url">${it.url}</div>
+                    <div class="scan-source">${it.source}</div>
+                </div>
+                <div class="scan-verdict" id="verdict-${it.id}"></div>
+            </div>
+        `).join('');
+
+        document.getElementById('brandsGrid').innerHTML = brands.map(b => `<div class="brand-chip" id="brand-${b}">${b}</div>`).join('');
+    }
+
+    function selectItem(id) {
+        document.querySelectorAll('.scan-item').forEach(el => el.classList.remove('selected'));
+        document.getElementById(`item-${id}`).classList.add('selected');
+        selectedId = id;
+        const it = items[id];
+        if (document.getElementById(`item-${id}`).classList.contains('scanned')) showDetail(it);
+    }
+
+    function scanSelected() {
+        if (selectedId === null) { showToast('⚠️','Select an item','Click an item from the queue'); return; }
+        if (document.getElementById(`item-${selectedId}`).classList.contains('scanned')) { showToast('ℹ️','Already scanned',''); return; }
+        runScan(items[selectedId]);
+    }
+
+    async function scanAll() {
+        for (const it of items) {
+            if (document.getElementById(`item-${it.id}`).classList.contains('scanned')) continue;
+            selectItem(it.id);
+            await runScan(it);
+            await sleep(300);
+        }
+    }
+
+    async function runScan(it) {
+        const el = document.getElementById(`item-${it.id}`);
+        el.classList.add('scanning');
+        const steps = document.querySelectorAll('.pipe-step');
+        const stepLabels = ['Capturing page...','Resizing & normalizing...','Running YOLOv8...','Decoding QR...','CLIP embedding match...','Computing verdict...'];
+
+        for (let i = 0; i < 6; i++) {
+            steps.forEach(s => s.classList.remove('active','done'));
+            steps[i].classList.add('active');
+            steps[i].querySelector('.pipe-status').textContent = stepLabels[i];
+            await sleep(200 + Math.random()*150);
+            steps[i].classList.remove('active');
+            steps[i].classList.add('done');
+            steps[i].querySelector('.pipe-status').textContent = 'Complete';
+            steps[i].querySelector('.pipe-time').textContent = it.times[i] + 'ms';
+        }
+
+        el.classList.remove('scanning');
+        el.classList.add('scanned');
+        if (!it.isPhish) el.classList.add('safe');
+
+        const v = document.getElementById(`verdict-${it.id}`);
+        v.className = `scan-verdict ${it.isPhish?'phish':'safe'}`;
+        v.textContent = it.isPhish ? `🚫 PHISHING ${it.similarity}%` : `✅ SAFE`;
+        v.style.display = 'block';
+
+        if (it.isPhish) { matchedBrands.add(it.brand); document.getElementById(`brand-${it.brand}`).classList.add('matched'); }
+
+        totalScans++;
+        if (it.isPhish) phishCount++;
+        const totalTime = it.times.reduce((a,b)=>a+b,0);
+        latencies.push(totalTime);
+        totalLogos += it.logos;
+
+        document.getElementById('sTotalScans').textContent = totalScans;
+        document.getElementById('sPhishing').textContent = phishCount;
+        document.getElementById('sAvgTime').textContent = Math.round(latencies.reduce((a,b)=>a+b,0)/latencies.length) + 'ms';
+        document.getElementById('sLogos').textContent = totalLogos;
+
+        showDetail(it);
+        addLog(it);
+        document.getElementById('queueStat').textContent = `${items.length - totalScans} remaining`;
+        showToast(it.isPhish?'🚫':'✅', it.isPhish?'PHISHING DETECTED':'SAFE', it.url);
+    }
+
+    function showDetail(it) {
+        document.getElementById('detailTitle').innerHTML = `📋 Analysis: <span style="color:var(--text-secondary);font-weight:400;font-size:0.75rem">${it.url}</span>`;
+        const simColor = it.similarity > 80 ? 'var(--primary)' : it.similarity > 40 ? 'var(--warning)' : 'var(--accent)';
+        document.getElementById('dSimilarity').textContent = it.similarity + '%';
+        document.getElementById('dSimilarity').style.color = simColor;
+        document.getElementById('dLogos').textContent = it.logos;
+        document.getElementById('dLogos').style.color = it.logos > 0 ? 'var(--warning)' : 'var(--accent)';
+        document.getElementById('dQR').textContent = it.qr;
+        document.getElementById('dQR').style.color = it.qr > 0 ? 'var(--primary)' : 'var(--accent)';
+
+        document.getElementById('findings').innerHTML = it.findings.map(f => `
+            <div class="finding ${f.cls}">
+                <div class="finding-icon">${f.icon}</div>
+                <div class="finding-text">${f.text}</div>
+                <div class="finding-status" style="color:${f.cls==='danger'?'var(--primary)':f.cls==='warn'?'var(--warning)':'var(--accent)'}">${f.status}</div>
+            </div>
+        `).join('');
+    }
+
+    function addLog(it) {
+        const log = document.getElementById('scanLog');
+        if (logEntries.length === 0) log.innerHTML = '';
+        const entry = document.createElement('div');
+        entry.className = `log-entry ${it.isPhish?'phish':'safe'}`;
+        entry.innerHTML = `<div style="font-size:0.9rem">${it.isPhish?'🚫':'✅'}</div><div style="flex:1"><div style="font-size:0.72rem;font-weight:600">${it.url}</div><div style="font-size:0.6rem;color:var(--text-muted);font-family:'Fira Code'">${it.brand} • ${it.times.reduce((a,b)=>a+b,0)}ms</div></div><div style="font-size:0.7rem;font-weight:700;font-family:'Fira Code';color:${it.isPhish?'var(--primary)':'var(--accent)'}">${it.isPhish?it.similarity+'%':'SAFE'}</div>`;
+        log.insertBefore(entry, log.firstChild);
+        logEntries.push(entry);
+        document.getElementById('logCount').textContent = logEntries.length + ' scans';
+    }
+
+    function resetScans() {
+        selectedId=null; totalScans=0; phishCount=0; latencies=[]; totalLogos=0; logEntries=[]; matchedBrands.clear();
+        init();
+        document.getElementById('scanLog').innerHTML = '<div style="color:var(--text-muted);font-size:0.78rem;text-align:center;padding:1.5rem">Scan items to see log</div>';
+        document.getElementById('logCount').textContent = '0 scans';
+        ['sTotalScans','sPhishing','sLogos'].forEach(id => document.getElementById(id).textContent = '0');
+        document.getElementById('sAvgTime').textContent = '—';
+        document.getElementById('detailTitle').textContent = '📋 Select an item to see analysis';
+        ['dSimilarity','dLogos','dQR'].forEach(id => { document.getElementById(id).textContent='—'; document.getElementById(id).style.color='var(--text-muted)'; });
+        document.getElementById('findings').innerHTML = '<div style="color:var(--text-muted);font-size:0.75rem;text-align:center;padding:1rem">Scan an item to see findings</div>';
+        document.querySelectorAll('.pipe-step').forEach(s => { s.classList.remove('active','done'); s.querySelector('.pipe-status').textContent='Waiting...'; s.querySelector('.pipe-time').textContent='—'; });
+        document.getElementById('queueStat').textContent = '6 items';
+        showToast('🔄','Reset','All scan data cleared');
+    }
+
+    function showToast(icon,title,msg) {
+        const t=document.getElementById('toast');
+        document.getElementById('toastIcon').textContent=icon;
+        document.getElementById('toastTitle').textContent=title;
+        document.getElementById('toastMsg').textContent=msg;
+        t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2500);
+    }
+    function sleep(ms){return new Promise(r=>setTimeout(r,ms))}
+
+    init();
+    </script>
+</body>
+</html>
